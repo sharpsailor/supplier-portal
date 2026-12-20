@@ -1,0 +1,1 @@
+Cesium Milk Truck, (c) 2017 Cesium, CC BY 4.0. Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMilkTruck
