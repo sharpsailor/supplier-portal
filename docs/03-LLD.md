@@ -81,7 +81,7 @@ Negotiation rounds: buyer opens a new round for chosen suppliers, which reopens 
 | `POST /rfqs/:id/negotiate` | buyer | body `{ supplierIds, deadlineAt }`, closed to open |
 | `POST /me/rfqs/:rfqId/quote` | supplier | JSON body, returns 201 `{ version, status }` |
 | `GET /me/quotes/:rfqId`, `GET /me/quotes/:rfqId/versions` | supplier | own only |
-| `GET /me/invitations` | supplier | own invitations only |
+| `GET /me/invitations`, `GET /me/invitations/:rfqId` | supplier | own invitations only. Each part is `{ partId, number, name, qty }` |
 | `POST /rfqs/:id/quote/upload` | supplier | multipart, returns 202 and a status link |
 | `GET /me/quotes/:rfqId/versions` | supplier | own only |
 | `GET /rfqs/:id/compare` | buyer, manager | sealed: status is checked first, 409 `RFQ_NOT_CLOSED` unless closed, awarding or awarded (the 409 carries no bid data). Current versions only, every bid-list supplier listed (`none` has `total: null`), `lowestPerLine` is an array per line (ties). No flags yet |
@@ -90,7 +90,8 @@ Negotiation rounds: buyer opens a new round for chosen suppliers, which reopens 
 | `POST /awards/:id/approve` | manager | |
 | `GET/POST /rfqs/:id/parts/:pid/comments` | buyer (all threads), supplier (own thread) | |
 | `GET /files/:documentId` | owner supplier, buyer, manager | streamed, never a path |
-| `GET /audit`, `GET /audit/verify` | manager | |
+| `GET /audit`, `GET /audit/verify` | manager | each entry also has `actorName` (user name, `Scheduler` for the scheduler, else null) |
+| `GET /rfqs`, `GET /rfqs/:id` | buyer, manager | also `approvedByName` (null if unknown); detail adds `approvals.bidList.byName` |
 | `POST /dev/clock/advance` | manager, dev mode only | body `{ hours }`, simulated clock |
 | `POST /internal/extractions/:jobId` | document service only | service token, not exposed at the edge |
 

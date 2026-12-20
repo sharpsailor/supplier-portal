@@ -1,8 +1,9 @@
+import { Types } from "mongoose";
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth, requireRole } from "./auth.js";
 import { AppError } from "./errors.js";
-import { AuditLog, Part, Quote, QuoteVersion, RFQ_STATUSES, Rfq, STATES, Supplier } from "./models.js";
+import { AuditLog, Part, Quote, QuoteVersion, RFQ_STATUSES, Rfq, STATES, Supplier, User } from "./models.js";
 import { valid } from "./repo.js";
 import { addSupplier, approveBidList, cancelApproval, createRfq, negotiate, requestApproval, sendRfq } from "./rfqs.js";
 import { advanceClock } from "./clockAdmin.js";
@@ -64,8 +65,13 @@ staffRoutes.post("/dev/clock/advance", ...manager, wrap(async (req: any, res: an
   res.json(await advanceClock(b.data.hours, actor(req)));
 }));
 
-staffRoutes.get("/audit", ...manager, wrap(async (_req: any, res: any) =>
-  res.json(await AuditLog.find().sort({ seq: -1 }).limit(100).lean())));
+// One batched lookup: user id -> name. Non-ObjectId ids (e.g. "scheduler") are skipped.
+const userNames = async (ids: unknown[]) => new Map((await User.find({ _id: { $in: [...new Set(ids.filter((x): x is string => typeof x === "string" && Types.ObjectId.isValid(x)))] } }, { name: 1 }).lean()).map((u) => [String(u._id), u.name]));
+
+staffRoutes.get("/audit", ...manager, wrap(async (_req: any, res: any) => {
+  const es = await AuditLog.find().sort({ seq: -1 }).limit(100).lean(), names = await userNames(es.map((e: any) => e.actor?.id));
+  res.json(es.map((e: any) => ({ ...e, actorName: e.actor?.id === "scheduler" && e.actor?.type === "system" ? "Scheduler" : names.get(String(e.actor?.id)) ?? null })));
+}));
 
 // ---- Staff read views for the dashboard. Explicit DTO fields only; the POST routes stay the real enforcement. ----
 const staff = [requireAuth, requireRole("buyer", "manager")];
@@ -81,8 +87,9 @@ staffRoutes.get("/rfqs", ...staff, wrap(async (req: any, res: any) => {
     { $sort: { _nul: 1, deadlineAt: 1, _id: 1 } }, { $limit: 200 }]);
   const counts = new Map((await Quote.aggregate([{ $match: { rfqId: { $in: rs.map((r) => r._id) }, currentVersion: { $gte: 1 } } },
     { $group: { _id: "$rfqId", n: { $sum: 1 } } }])).map((c) => [sid(c._id), c.n]));
+  const names = await userNames(rs.map((r) => r.approvals?.bidList?.by));
   res.json(rs.map((r) => ({ id: sid(r._id), number: r.number, status: r.status, currency: r.currency, deadlineAt: r.deadlineAt ?? null, tz: r.tz ?? null,
-    round: r.round ?? 1, bidListCount: (r.bidList ?? []).length, quotesReceived: counts.get(sid(r._id)) ?? 0, approvedBy: r.approvals?.bidList?.by ?? null, createdAt: r.createdAt })));
+    round: r.round ?? 1, bidListCount: (r.bidList ?? []).length, quotesReceived: counts.get(sid(r._id)) ?? 0, approvedBy: r.approvals?.bidList?.by ?? null, approvedByName: names.get(sid(r.approvals?.bidList?.by)) ?? null, createdAt: r.createdAt })));
 }));
 
 staffRoutes.get("/rfqs/:id", ...staff, wrap(async (req: any, res: any) => {
@@ -91,12 +98,12 @@ staffRoutes.get("/rfqs/:id", ...staff, wrap(async (req: any, res: any) => {
   const [parts, sups] = await Promise.all([Part.find({ _id: { $in: r.parts.map((p: any) => p.partId) } }).lean(),
     Supplier.find({ _id: { $in: r.bidList.map((b: any) => b.supplierId) } }).lean()]);
   const part = new Map(parts.map((p) => [sid(p._id), p])), sup = new Map(sups.map((x) => [sid(x._id), x]));
-  const by = r.approvals?.bidList;
+  const by = r.approvals?.bidList, byName = (await userNames([by?.by])).get(sid(by?.by)) ?? null;
   res.json({ id: sid(r._id), number: r.number, status: r.status, currency: r.currency, deadlineAt: r.deadlineAt ?? null, tz: r.tz ?? null, round: r.round ?? 1,
     parts: r.parts.map((p: any) => ({ partId: sid(p.partId), number: part.get(sid(p.partId))?.number ?? null, name: part.get(sid(p.partId))?.name ?? null, qty: p.qty })),
     bidList: r.bidList.map((b: any) => ({ supplierId: sid(b.supplierId), name: sup.get(sid(b.supplierId))?.name ?? null, state: sup.get(sid(b.supplierId))?.state ?? null,
       invitedAt: b.invitedAt ?? null, reminderSentAt: b.reminderSentAt ?? null, closedAt: b.closedAt ?? null })),
-    approvals: { bidList: by?.by ? { by: by.by, at: by.at } : null },
+    approvals: { bidList: by?.by ? { by: by.by, byName, at: by.at } : null }, approvedByName: byName,
     canSend: req.user.role === "buyer" && r.status === "bid_approved",
     canApprove: req.user.role === "manager" && r.status === "bid_pending" && sid(r.createdBy) !== req.user.sub });
 }));

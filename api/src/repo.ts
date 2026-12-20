@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { AppError } from "./errors.js";
 import { append, type AuditActor } from "./audit.js";
 import { now } from "./clock.js";
-import { Quote, QuoteVersion, Rfq, Supplier } from "./models.js";
+import { Part, Quote, QuoteVersion, Rfq, Supplier } from "./models.js";
 import { withTx } from "./tx.js";
 
 // Statuses in which an invited supplier may see an RFQ (it has been sent).
@@ -10,12 +10,14 @@ export const INVITE_VISIBLE = ["open", "closed", "awarding", "awarded"];
 export const valid = (id: unknown): id is string => typeof id === "string" && Types.ObjectId.isValid(id) && String(new Types.ObjectId(id)) === id;
 
 // Supplier DTO: explicit fields only, never the whole bid list.
-const dto = (r: any, q?: any) => ({ id: String(r._id), number: r.number, status: r.status, currency: r.currency, deadlineAt: r.deadlineAt, tz: r.tz,
-  parts: (r.parts ?? []).map((p: any) => ({ partId: String(p.partId), qty: p.qty })), invitedAt: r.bidList?.[0]?.invitedAt,
+const dto = (r: any, q: any, pm: Map<string, any>) => ({ id: String(r._id), number: r.number, status: r.status, currency: r.currency, deadlineAt: r.deadlineAt, tz: r.tz,
+  parts: (r.parts ?? []).map((p: any) => ({ partId: String(p.partId), number: pm.get(String(p.partId))?.number ?? null, name: pm.get(String(p.partId))?.name ?? null, qty: p.qty })), invitedAt: r.bidList?.[0]?.invitedAt,
   round: r.round ?? 1, quote: { status: q?.status ?? "none", currentVersion: q?.currentVersion ?? 0 } }); // "none" is read-time only
 
 export interface QuoteBody { currency: string; note?: string; lines: { lineId: string; unitPrice: number; leadTimeDays?: number; note?: string }[] }
 const NOT_OPEN = ["draft", "bid_pending", "bid_approved", "cancelled"];
+
+const partMap = async (rs: any[]) => new Map((await Part.find({ _id: { $in: rs.flatMap((r) => (r.parts ?? []).map((p: any) => p.partId)) } }).lean()).map((p) => [String(p._id), p]));
 
 // Every supplier-facing read goes through here. supplierId comes only from the verified token.
 export const repo = {
@@ -29,11 +31,12 @@ export const repo = {
       invitations: async () => {
         const rs = await Rfq.find(mine, proj).sort({ deadlineAt: 1 }).lean();
         const qs = new Map((await Quote.find({ supplierId: sid, rfqId: { $in: rs.map((r) => r._id) } }).lean()).map((q) => [String(q.rfqId), q]));
-        return rs.map((r) => dto(r, qs.get(String(r._id))));
+        const pm = await partMap(rs);
+        return rs.map((r) => dto(r, qs.get(String(r._id)), pm));
       },
       invitation: async (rfqId: string) => {
         const r = valid(rfqId) ? await Rfq.findOne({ _id: rfqId, ...mine }, proj).lean() : null;
-        return r ? dto(r, await Quote.findOne({ rfqId, supplierId: sid }).lean()) : null;
+        return r ? dto(r, await Quote.findOne({ rfqId, supplierId: sid }).lean(), await partMap([r])) : null;
       },
       // null (404) unless this supplier is on the RFQ's bid list.
       quote: async (rfqId: string) => {

@@ -2,7 +2,7 @@ import request from "supertest";
 import { Types } from "mongoose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
-import { Quote, QuoteVersion } from "../src/models.js";
+import { Part, Quote, QuoteVersion } from "../src/models.js";
 import { auth, invite, mkRfq, mkSupplier, setup, teardown } from "./helpers.js";
 
 beforeAll(setup); afterAll(teardown);
@@ -73,6 +73,14 @@ describe("isolation", () => {
     expect(v.status).toBe(200); expect(v.body).toHaveLength(1); expect(v.body[0].lines[0].unitPrice).toBe(11);
     expect(JSON.stringify(v.body)).not.toContain(String(B._id));
     expect((await get(`/me/quotes/${R.ab._id}`)).body).toMatchObject({ currentVersion: 1, status: "submitted" });
+  });
+  it("invitation parts carry number and name, list and detail", async () => {
+    const mine = R.ab.parts[0], part = await Part.findById(mine.partId).lean();
+    const want = { partId: String(mine.partId), number: part!.number, name: part!.name, qty: mine.qty };
+    const d = await get(`/me/invitations/${R.ab._id}`);
+    expect(d.body.parts[0]).toEqual(want);
+    expect((await get("/me/invitations")).body.find((x: any) => x.id === String(R.ab._id)).parts[0]).toEqual(want);
+    expect((await get("/audit")).status).toBe(403);
   });
   it("IS11 no other supplier's name or id appears in any response", async () => {
     const text = JSON.stringify([(await get("/me/invitations")).body, (await get(`/me/invitations/${R.ab._id}`)).body]);

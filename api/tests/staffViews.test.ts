@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
-import { Quote, QuoteVersion, Rfq } from "../src/models.js";
+import { AuditLog, Quote, QuoteVersion, Rfq, User } from "../src/models.js";
 import { auth, invite, mkRfq, mkSupplier, setup, teardown } from "./helpers.js";
 
 beforeAll(setup); afterAll(teardown);
@@ -29,7 +29,7 @@ describe("GET /rfqs/:id", () => {
     const r = await mkRfq({ status: "bid_approved", bidList: invite(s), approvals: { bidList: { by: "m1", at: new Date() } } });
     const res = await get(`/rfqs/${r._id}`);
     expect(res.status).toBe(200);
-    expect(Object.keys(res.body).sort()).toEqual(["approvals", "bidList", "canApprove", "canSend", "currency", "deadlineAt", "id", "number", "parts", "round", "status", "tz"]);
+    expect(Object.keys(res.body).sort()).toEqual(["approvals", "approvedByName", "bidList", "canApprove", "canSend", "currency", "deadlineAt", "id", "number", "parts", "round", "status", "tz"]);
     expect(res.body.parts[0]).toEqual({ partId: String(r.parts[0].partId), number: expect.any(String), name: "part", qty: 1 });
     expect(Object.keys(res.body.bidList[0]).sort()).toEqual(["closedAt", "invitedAt", "name", "reminderSentAt", "state", "supplierId"]);
     expect(res.body.bidList[0]).toMatchObject({ supplierId: String(s._id), name: s.name, state: "approved" });
@@ -76,7 +76,7 @@ describe("GET /rfqs", () => {
     const empty = await mkRfq({ status: "open" });
     const res = await get("/rfqs?status=open");
     const row = res.body.find((x: any) => x.id === String(r._id));
-    expect(Object.keys(row).sort()).toEqual(["approvedBy", "bidListCount", "createdAt", "currency", "deadlineAt", "id", "number", "quotesReceived", "round", "status", "tz"]);
+    expect(Object.keys(row).sort()).toEqual(["approvedBy", "approvedByName", "bidListCount", "createdAt", "currency", "deadlineAt", "id", "number", "quotesReceived", "round", "status", "tz"]);
     expect(row).toMatchObject({ bidListCount: 2, quotesReceived: 1, approvedBy: "m1", status: "open" });
     expect(res.body.find((x: any) => x.id === String(empty._id)).quotesReceived).toBe(0);
     expect((await get("/rfqs?status=open", manager)).body).toHaveLength(res.body.length);
@@ -155,5 +155,33 @@ describe("GET /suppliers moves", () => {
     const s = await mkSupplier("candidate");
     const res = await request(app).post(`/api/suppliers/${s._id}/transition`).set(manager).send({ to: "candidate" });
     expect(res.status).toBe(409); expect(res.body.error).toBe("ILLEGAL_TRANSITION");
+  });
+});
+
+describe("names for ids", () => {
+  it("approvedByName on list and detail; null when unknown", async () => {
+    const u = await User.create({ email: "appr@x.test", name: "Ada Approver", passwordHash: "h", role: "manager" });
+    const s = await mkSupplier("approved");
+    const a = await mkRfq({ status: "bid_approved", bidList: invite(s), approvals: { bidList: { by: String(u._id), at: new Date() } } });
+    const b = await mkRfq({ status: "bid_approved", bidList: invite(s), approvals: { bidList: { by: "m1", at: new Date() } } });
+    const c = await mkRfq({ status: "draft" });
+    const list = (await get("/rfqs")).body, by = (id: any) => list.find((x: any) => x.id === String(id));
+    expect(by(a._id)).toMatchObject({ approvedBy: String(u._id), approvedByName: "Ada Approver" });
+    expect(by(b._id)).toMatchObject({ approvedBy: "m1", approvedByName: null });
+    expect(by(c._id)).toMatchObject({ approvedBy: null, approvedByName: null });
+    const d = (await get(`/rfqs/${a._id}`)).body;
+    expect(d.approvals.bidList).toMatchObject({ by: String(u._id), byName: "Ada Approver" });
+    expect(d.approvedByName).toBe("Ada Approver");
+    expect(JSON.stringify(list)).not.toMatch(/appr@x\.test|passwordHash/);
+  });
+  it("audit actorName: user, Scheduler, unknown", async () => {
+    const u = await User.create({ email: "act@x.test", name: "Bob Actor", passwordHash: "h", role: "buyer" });
+    const mk = (seq: number, actor: any) => AuditLog.create({ seq, at: new Date(), actor, action: "t", entity: { type: "x", id: "1" }, prevHash: "p", hash: `h${seq}` });
+    await mk(9001, { id: String(u._id), role: "buyer" }); await mk(9002, { type: "system", id: "scheduler" }); await mk(9003, { id: "ghost" });
+    const body = (await get("/audit", manager)).body, at = (seq: number) => body.find((e: any) => e.seq === seq);
+    expect(at(9001)).toMatchObject({ actorName: "Bob Actor", actor: { id: String(u._id) } });
+    expect(at(9002).actorName).toBe("Scheduler");
+    expect(at(9003).actorName).toBeNull();
+    expect(JSON.stringify(body)).not.toMatch(/act@x\.test|passwordHash/);
   });
 });
