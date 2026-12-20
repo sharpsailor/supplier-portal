@@ -30,3 +30,7 @@ Done: compose stack, MongoDB replica set, login with roles, seed, health checks.
 Not yet: state machine, RFQ flow, isolation tests, scheduler, audit log, extraction, viewer, e2e script.
 
 CI note: `.github/workflows/ci.yml` uses `actions/checkout`; the self-hosted runner must mirror that action internally (no external access on-prem).
+
+## Dashboard (web/)
+
+"Dashboard" is read as per-role home screens: suppliers see their invitations and quotes, buyers the RFQ list and RFQ pages, managers the approval queue, supplier states and audit log. No new dependencies; the client shows server flags and server error codes as returned. The click path from the RFQ list to a sent RFQ is 4 by design (open RFQ, Send, Confirm, plus the list itself); this is not machine-verified, and UI1-UI3 are manual checks.
