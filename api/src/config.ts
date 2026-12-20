@@ -8,11 +8,11 @@ function secret(name: string, fallback: string) {
 }
 
 export const config = {
-  port: Number(process.env.PORT ?? 3000),
-  mongoUrl: process.env.MONGO_URL ?? "mongodb://localhost:27017/portal?replicaSet=rs0",
+  port: Number(process.env.PORT || 3000),
+  mongoUrl: process.env.MONGO_URL || "mongodb://localhost:27017/portal?replicaSet=rs0",
   jwtSecret: secret("JWT_SECRET", "dev-secret-change-me"),
   serviceToken: secret("SERVICE_TOKEN", "dev-service-token"),
-  filesDir: process.env.FILES_DIR ?? "/data/files",
+  filesDir: process.env.FILES_DIR || "/data/files",
   // Dev clock route: needs ENABLE_DEV_CLOCK=true and DEMO_MODE=true. Read per call so tests can toggle it.
   get devClock() { return process.env.ENABLE_DEV_CLOCK === "true" && process.env.DEMO_MODE === "true"; },
   // Real-time (not simulated) durations. Mutable so tests can override.

@@ -38,7 +38,7 @@ export async function seed() {
     ids[s.name] = doc._id;
   }
 
-  const pw = hash(process.env.SEED_PASSWORD ?? "demo1234");
+  const pw = hash(process.env.SEED_PASSWORD || "demo1234");
   const users = [
     { email: "buyer@demo.test", name: "Bela Buyer", role: "buyer" },
     { email: "manager@demo.test", name: "Mira Manager", role: "manager" },

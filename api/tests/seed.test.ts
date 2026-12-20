@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seed } from "../src/seed.js";
 import { User } from "../src/models.js";
+import { verify } from "../src/auth.js";
 import { setup, teardown } from "./helpers.js";
 
 beforeAll(setup); afterAll(teardown);
@@ -16,5 +17,16 @@ describe("seed", () => {
     await seed(); await seed();
     const us = await User.find().lean();
     expect(us).toHaveLength(1); expect(us[0]).toMatchObject({ email: "boss@corp.test", role: "manager" });
+  });
+  it("empty SEED_PASSWORD in demo falls back to demo1234", async () => {
+    process.env.SEED_PASSWORD = "";
+    await seed();
+    const u = await User.findOne({ email: "buyer@demo.test" }).lean();
+    expect(verify("demo1234", u!.passwordHash)).toBe(true); expect(verify("", u!.passwordHash)).toBe(false);
+  });
+  it("empty bootstrap values create no manager", async () => {
+    process.env.DEMO_MODE = "false";
+    process.env.BOOTSTRAP_MANAGER_EMAIL = ""; process.env.BOOTSTRAP_MANAGER_PASSWORD = "";
+    await seed(); expect(await User.countDocuments()).toBe(0);
   });
 });

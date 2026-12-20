@@ -19,6 +19,14 @@ describe("config secrets", () => {
     await expect(load({ JWT_SECRET: "dev-secret-change-me", SERVICE_TOKEN: strong })).rejects.toThrow();
     await expect(load({ JWT_SECRET: strong, SERVICE_TOKEN: "dev-service-token" })).rejects.toThrow();
   });
+  it("empty secrets outside demo throw", async () => {
+    await expect(load({ DEMO_MODE: "", JWT_SECRET: "", SERVICE_TOKEN: "" })).rejects.toThrow();
+    await expect(load({ JWT_SECRET: "", SERVICE_TOKEN: strong })).rejects.toThrow();
+  });
+  it("empty secrets in demo use fallbacks", async () => {
+    const m = await load({ DEMO_MODE: "true", JWT_SECRET: "", SERVICE_TOKEN: "" });
+    expect(m.config.jwtSecret).toBe("dev-secret-change-me");
+  });
   it("strong secrets load", async () => {
     const m = await load({ JWT_SECRET: strong, SERVICE_TOKEN: strong });
     expect(m.config.jwtSecret).toBe(strong); expect(m.demo).toBe(false);
