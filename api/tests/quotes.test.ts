@@ -154,3 +154,14 @@ describe("concurrency and negotiation", () => {
     expect(q.status).toBe("submitted"); expect(q.currentVersion).toBe(2);
   });
 });
+
+describe("eligibility at submit", () => {
+  it("blocked supplier gets 403 on an open RFQ; approved supplier can still submit", async () => {
+    const X = await mkSupplier("blocked", "active"), P = await mkSupplier("approved");
+    const r = await mkRfq({ status: "open", bidList: invite(X, P), round: 1 });
+    const res = await submit(r._id, X);
+    expect(res.status).toBe(403); expect(res.body.error).toBe("FORBIDDEN");
+    expect(await Quote.countDocuments({ rfqId: r._id, supplierId: X._id })).toBe(0);
+    expect((await submit(r._id, P)).status).toBe(201);
+  });
+});

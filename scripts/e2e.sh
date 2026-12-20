@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BASE="http://localhost:${WEB_PORT:-8080}/api"
-PW="${SEED_PASSWORD:-demo1234}"
+PW="${SEED_PASSWORD:-demo1234}"  # demo mode only (make up)
 n=0
 ok()   { n=$((n+1)); echo "ok $n - $*"; }
 fail() { echo "FAIL - $*" >&2; exit 1; }

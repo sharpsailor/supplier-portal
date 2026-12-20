@@ -28,9 +28,9 @@ describe("D6 simulated clock", () => {
     expect((await adv({ hours: 1 }, auth("supplier", "5f0000000000000000000000"))).status).toBe(403);
     expect(await Setting.findById("clock.offset").lean()).toBeNull();
   });
-  it("refused in production", async () => {
-    process.env.NODE_ENV = "production";
-    try { expect((await adv({ hours: 1 })).status).toBe(403); } finally { process.env.NODE_ENV = "test"; }
+  it("refused when DEMO_MODE is off", async () => {
+    process.env.DEMO_MODE = "false";
+    try { expect((await adv({ hours: 1 })).status).toBe(403); } finally { process.env.DEMO_MODE = "true"; }
     expect(await Setting.findById("clock.offset").lean()).toBeNull();
   });
   it("refused unless ENABLE_DEV_CLOCK is true", async () => {

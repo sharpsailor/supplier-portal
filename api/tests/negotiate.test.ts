@@ -2,7 +2,7 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { now } from "../src/clock.js";
-import { AuditLog, Job, Rfq } from "../src/models.js";
+import { AuditLog, Job, Rfq, Supplier } from "../src/models.js";
 import { auth, auditCount, invite, mkRfq, mkSupplier, resetClock, setup, teardown } from "./helpers.js";
 
 beforeAll(setup); afterAll(teardown); beforeEach(resetClock);
@@ -42,5 +42,14 @@ describe("Q5 negotiation (closed -> open)", () => {
     const res = await neg(o.r._id, { supplierIds: [String(o.A._id)], deadlineAt: future() });
     expect(res.status).toBe(409); expect(res.body.error).toBe("ILLEGAL_TRANSITION");
     expect(await Job.countDocuments({ "payload.rfqId": String(r._id) })).toBe(0);
+  });
+  it("supplier blocked after bid-listing: 422 SUPPLIER_NOT_ELIGIBLE, no state change, no audit", async () => {
+    const { A, B, r } = await mk();
+    await Supplier.updateOne({ _id: B._id }, { state: "blocked", previousState: "active" });
+    const before = await auditCount(r._id);
+    const res = await neg(r._id, { supplierIds: [String(A._id), String(B._id)], deadlineAt: future() });
+    expect(res.status).toBe(422); expect(res.body.error).toBe("SUPPLIER_NOT_ELIGIBLE");
+    expect((await Rfq.findById(r._id).lean())!.status).toBe("closed");
+    expect(await auditCount(r._id)).toBe(before);
   });
 });

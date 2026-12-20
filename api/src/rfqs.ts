@@ -106,9 +106,10 @@ export const closeRfq = (id: string, actor: AuditActor, session: ClientSession) 
 export const negotiate = (id: string, actor: AuditActor, b: { supplierIds: string[]; deadlineAt: Date }) => {
   const set: Record<string, unknown> = {};
   return move(id, actor, { from: ["closed"], to: "open", action: "rfq.negotiate", set, audit: () => ({ round: set.round, supplierIds: b.supplierIds }),
-    check: async (r) => {
+    check: async (r, s) => {
       const onList = new Set(ids(r).map(String));
       if (!b.supplierIds.length || !b.supplierIds.every((x) => onList.has(x))) throw new AppError(422, "NOT_ON_BID_LIST", "Suppliers must be a non-empty subset of the bid list");
+      await checkEligible(b.supplierIds, s);
       if (b.deadlineAt <= now()) throw new AppError(422, "DEADLINE_NOT_FUTURE", "Deadline must be in the future");
       Object.assign(set, { round: (r.round ?? 1) + 1, roundSupplierIds: b.supplierIds, deadlineAt: b.deadlineAt });
     },

@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app.js";
@@ -79,6 +80,15 @@ describe("email sink", () => {
     const d = (await Job.findById(j._id).lean())!;
     expect(d.status).toBe("done"); expect(d.result).toEqual({ to: "x@y.test", subject: "S", body: "B" });
     expect(f).not.toHaveBeenCalled(); f.mockRestore();
+  });
+  it("send_email logs job id and supplierId only, no address or subject", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const sid = String(new Types.ObjectId());
+    const j = await Job.create({ type: "send_email", payload: { supplierId: sid, to: "secret@y.test", subject: "TopSecretSubject", body: "B" }, status: "queued", runAt: now() });
+    await tick();
+    const out = log.mock.calls.flat().join("\n"); log.mockRestore();
+    expect(out).not.toContain("secret@y.test"); expect(out).not.toContain("TopSecretSubject");
+    expect(out).toContain(String(j._id)); expect(out).toContain(sid);
   });
 });
 

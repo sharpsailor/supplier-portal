@@ -9,6 +9,14 @@ import { Part, Supplier, User } from "./models.js";
 // Idempotent: safe to run on every start.
 export async function seed() {
   await initAudit();
+  // demo is read per call (not just at import) so tests can toggle it; config.ts fixed it at boot for the server.
+  const isDemo = process.env.DEMO_MODE === "true";
+  const email = process.env.BOOTSTRAP_MANAGER_EMAIL, bpw = process.env.BOOTSTRAP_MANAGER_PASSWORD;
+  if (email && bpw && !(await User.exists({ role: { $in: ["buyer", "manager"] } }))) {
+    await User.create({ email, name: "Bootstrap Manager", role: "manager", passwordHash: hash(bpw) });
+    console.log("seed: bootstrap manager created");
+  }
+  if (!isDemo) { console.log("seed: no users seeded"); return; }
   const suppliers = [
     { name: "Alpha Castings Ltd", state: "candidate", country: "India", commodities: ["castings"] },
     { name: "Bravo Stampings Co", state: "approved", country: "Japan", code: "BRV-001", commodities: ["stampings"] },
@@ -30,7 +38,7 @@ export async function seed() {
     ids[s.name] = doc._id;
   }
 
-  const pw = hash(config.seedPassword);
+  const pw = hash(process.env.SEED_PASSWORD ?? "demo1234");
   const users = [
     { email: "buyer@demo.test", name: "Bela Buyer", role: "buyer" },
     { email: "manager@demo.test", name: "Mira Manager", role: "manager" },

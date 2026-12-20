@@ -11,8 +11,8 @@ type Handler = (job: any, s: ClientSession) => Promise<unknown>;
 export const handlers: Record<string, Handler> = {
   // Email sink: no SMTP, no network. The "sent" message is the job result.
   async send_email(job) {
-    const { to, subject, body } = job.payload;
-    console.log(JSON.stringify({ email: { to, subject } }));
+    const { to, subject, body, supplierId } = job.payload;
+    console.log(JSON.stringify({ email: { job: String(job._id), supplierId } }));
     return { to, subject, body };
   },
 

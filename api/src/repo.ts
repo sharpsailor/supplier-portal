@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { AppError } from "./errors.js";
 import { append, type AuditActor } from "./audit.js";
 import { now } from "./clock.js";
-import { Quote, QuoteVersion, Rfq } from "./models.js";
+import { Quote, QuoteVersion, Rfq, Supplier } from "./models.js";
 import { withTx } from "./tx.js";
 
 // Statuses in which an invited supplier may see an RFQ (it has been sent).
@@ -54,6 +54,8 @@ export const repo = {
         if (rfq.status !== "open" || !rfq.deadlineAt || now() >= rfq.deadlineAt) throw new AppError(409, "RFQ_CLOSED", "RFQ is closed for quotes");
         const round = rfq.round ?? 1;
         if (round > 1 && !rfq.roundSupplierIds.some((x) => String(x) === String(sid))) throw new AppError(403, "FORBIDDEN", "Not invited to this round");
+        const sup = await Supplier.findById(sid).session(s).lean();
+        if (!sup || !["approved", "active"].includes(sup.state)) throw new AppError(403, "FORBIDDEN", "Supplier not eligible");
         const ids = rfq.parts.map((p: any) => String(p.partId)), seen = new Set<string>();
         for (const l of b.lines) {
           if (!ids.includes(l.lineId) || seen.has(l.lineId)) throw new AppError(422, "INVALID_LINE", `Line ${l.lineId} is unknown or duplicated`);

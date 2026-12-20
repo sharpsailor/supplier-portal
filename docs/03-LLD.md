@@ -110,7 +110,7 @@ In-process loop in the API, every 5 s:
 3. On success mark `done`. On failure back off and retry up to N times, then `failed` and alert.
 4. Every handler writes its audit entry in the same transaction as its state change.
 
-Clock: `now()` reads `settings.clock.offset`. `POST /dev/clock/advance { hours }` bumps the offset. The scheduler, deadline checks and the UI all use `now()`. The route answers `403` unless `ENABLE_DEV_CLOCK=true` and `NODE_ENV` is not `production` (both are required).
+Clock: `now()` reads `settings.clock.offset`. `POST /dev/clock/advance { hours }` bumps the offset. The scheduler, deadline checks and the UI all use `now()`. The route answers `403` unless `ENABLE_DEV_CLOCK=true` and `DEMO_MODE=true` (both are required).
 
 Time rules (design in Part B): store UTC instants plus the RFQ's time zone name. Show times in the user's time zone with the deadline's zone also shown. Working days use a holiday calendar for the buyer's plant.
 

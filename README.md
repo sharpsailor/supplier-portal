@@ -7,7 +7,10 @@ make up        # builds and starts mongo, api, docs, web (about 1 minute the fir
 Open http://localhost:8080. Other targets: `make down`, `make reset` (wipes data), `make seed`, `make test`, `make logs`.
 `make e2e` is not written yet.
 
-## Seeded users (password `demo1234`)
+## Seeded users (demo mode only, password `demo1234`)
+
+Demo users exist only when `DEMO_MODE=true` (set by `make up`). Without it the API refuses to start unless `JWT_SECRET` and `SERVICE_TOKEN` are set to non-default values of 16+ characters, and no users are seeded. To create the first manager outside demo mode set `BOOTSTRAP_MANAGER_EMAIL` and `BOOTSTRAP_MANAGER_PASSWORD`; it is created once, only if no staff user exists.
+
 | Email | Role | Supplier state |
 |---|---|---|
 | buyer@demo.test | buyer | |
