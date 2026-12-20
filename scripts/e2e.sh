@@ -45,6 +45,12 @@ req "$BUYER" POST /rfqs/$RFQ/request-approval; expect 200 "buyer requests approv
 req "$BUYER" POST /rfqs/$RFQ/approve-bidlist; expect 403 "buyer cannot approve"
 req "$MGR" POST /rfqs/$RFQ/approve-bidlist; expect 200 "manager approves bid list"
 req "$BRAVO" POST /me/rfqs/$RFQ/quote "{\"currency\":\"EUR\",\"lines\":[{\"lineId\":\"$PART\",\"unitPrice\":1}]}"; expect 409 "quote before send rejected (RFQ_NOT_OPEN)"
+req "$BUYER" GET /rfqs; expect 200 "staff lists RFQs"
+[ "$(jq -r --arg i "$RFQ" '.[]|select(.id==$i)|.status' <<<"$BODY")" = bid_approved ] || fail "RFQ missing from list or wrong status"; ok "list shows RFQ as bid_approved"
+req "$BUYER" GET /rfqs/$RFQ; expect 200 "staff reads RFQ detail"
+[ "$(jq -r .canSend <<<"$BODY")" = true ] || fail "canSend should be true: $BODY"; ok "canSend true for buyer on bid_approved"
+req "$BUYER" GET /rfqs/$RFQ/compare; expect 409 "compare sealed before close"
+[[ "$BODY" == *RFQ_NOT_CLOSED* ]] || fail "expected RFQ_NOT_CLOSED, got $BODY"; ok "sealed error is RFQ_NOT_CLOSED"
 req "$BUYER" POST /rfqs/$RFQ/send; expect 200 "buyer sends RFQ"
 
 Q() { mongo "db.jobs.countDocuments({\"payload.rfqId\":\"$RFQ\",$1})"; }
@@ -70,6 +76,9 @@ req "$MGR" POST /dev/clock/advance '{"hours":25}'; expect 200 "advance clock pas
 waitfor "RFQ status" "mongo 'db.rfqs.findOne({_id:ObjectId(\"$RFQ\")}).status'" closed
 req "$BRAVO" POST /me/rfqs/$RFQ/quote "{\"currency\":\"EUR\",\"lines\":[{\"lineId\":\"$PART\",\"unitPrice\":10}]}"; expect 409 "submit after close rejected"
 [[ "$BODY" == *RFQ_CLOSED* ]] || fail "expected RFQ_CLOSED, got $BODY"; ok "error is RFQ_CLOSED"
+
+req "$BUYER" GET /rfqs/$RFQ/compare; expect 200 "compare opens after close"
+[ "$(jq '.suppliers|length' <<<"$BODY")" = 2 ] && [ "$(jq -r --arg b "$BRAVO_ID" '.suppliers[]|select(.supplierId==$b)|.currentVersion' <<<"$BODY")" = 2 ] || fail "compare content: $BODY"; ok "compare lists both suppliers, Bravo at v2"
 
 # Isolation: Charlie (on the list, no quote) and Delta (not on the list) cannot see Bravo's quote.
 req "$BRAVO" GET /me/quotes/$RFQ; expect 200 "Bravo reads own quote"

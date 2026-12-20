@@ -131,6 +131,16 @@ Buyer control: a flagged field cannot be confirmed without a value or an explici
 | V9 | slow network (throttled to 1.5 Mbps) | low LOD shows first, no blank screen |
 Report in README: load time, triangle count, frame rate, and on which hardware (integrated and discrete GPU).
 
+### 2.9b Staff dashboard routes (`tests/staffViews.test.ts`)
+| ID | Case | Expected |
+|---|---|---|
+| UI1 | supplier token on `GET /rfqs`, `/rfqs/:id`, `/rfqs/:id/compare`, `/suppliers` | 403 on all four; route sweep fails if one is unguarded |
+| UI2 | compare while draft, bid_pending, bid_approved, open, cancelled | 409 `RFQ_NOT_CLOSED`, no bid data in body; 200 once closed, awarding or awarded; ties in `lowestPerLine`; none supplier listed |
+| UI3 | `canSend` / `canApprove` truth table incl. createdBy; forcing the action with the flag false | same 409 / 403 as without the UI; `moves` match the legal table, illegal move still 409 |
+| UI4 | list sort (deadline asc, nulls last), status filter, cap 200, `quotesReceived` | as stated |
+
+UI1 to UI3 are machine-verified at the API. The screens that use them are not machine-verified (manual check).
+
 ### 2.10 Front end and usability
 - Count clicks from the RFQ list to a sent RFQ with a Playwright script. The script fails if the count goes above 6.
 - Grid with 5,000 rows scrolls without long frames (virtualised).

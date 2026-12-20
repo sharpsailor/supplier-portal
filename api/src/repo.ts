@@ -7,7 +7,7 @@ import { withTx } from "./tx.js";
 
 // Statuses in which an invited supplier may see an RFQ (it has been sent).
 export const INVITE_VISIBLE = ["open", "closed", "awarding", "awarded"];
-const valid = (id: unknown): id is string => typeof id === "string" && Types.ObjectId.isValid(id) && String(new Types.ObjectId(id)) === id;
+export const valid = (id: unknown): id is string => typeof id === "string" && Types.ObjectId.isValid(id) && String(new Types.ObjectId(id)) === id;
 
 // Supplier DTO: explicit fields only, never the whole bid list.
 const dto = (r: any, q?: any) => ({ id: String(r._id), number: r.number, status: r.status, currency: r.currency, deadlineAt: r.deadlineAt, tz: r.tz,

@@ -2,7 +2,8 @@ import { Router } from "express";
 import { z } from "zod";
 import { requireAuth, requireRole } from "./auth.js";
 import { AppError } from "./errors.js";
-import { AuditLog, STATES, Supplier } from "./models.js";
+import { AuditLog, Part, Quote, QuoteVersion, RFQ_STATUSES, Rfq, STATES, Supplier } from "./models.js";
+import { valid } from "./repo.js";
 import { addSupplier, approveBidList, cancelApproval, createRfq, negotiate, requestApproval, sendRfq } from "./rfqs.js";
 import { advanceClock } from "./clockAdmin.js";
 import { config } from "./config.js";
@@ -65,3 +66,66 @@ staffRoutes.post("/dev/clock/advance", ...manager, wrap(async (req: any, res: an
 
 staffRoutes.get("/audit", ...manager, wrap(async (_req: any, res: any) =>
   res.json(await AuditLog.find().sort({ seq: -1 }).limit(100).lean())));
+
+// ---- Staff read views for the dashboard. Explicit DTO fields only; the POST routes stay the real enforcement. ----
+const staff = [requireAuth, requireRole("buyer", "manager")];
+const nf = () => new AppError(404, "NOT_FOUND", "RFQ not found");
+const sid = (x: unknown) => String(x);
+
+staffRoutes.get("/rfqs", ...staff, wrap(async (req: any, res: any) => {
+  const q = z.object({ status: z.enum(RFQ_STATUSES).optional() }).safeParse(req.query);
+  if (!q.success) throw bad();
+  // Mongo sorts null first ascending, so a flag sorts the missing deadlines last.
+  const rs = await Rfq.aggregate([{ $match: q.data.status ? { status: q.data.status } : {} },
+    { $addFields: { _nul: { $cond: [{ $eq: [{ $type: "$deadlineAt" }, "date"] }, 0, 1] } } },
+    { $sort: { _nul: 1, deadlineAt: 1, _id: 1 } }, { $limit: 200 }]);
+  const counts = new Map((await Quote.aggregate([{ $match: { rfqId: { $in: rs.map((r) => r._id) }, currentVersion: { $gte: 1 } } },
+    { $group: { _id: "$rfqId", n: { $sum: 1 } } }])).map((c) => [sid(c._id), c.n]));
+  res.json(rs.map((r) => ({ id: sid(r._id), number: r.number, status: r.status, currency: r.currency, deadlineAt: r.deadlineAt ?? null, tz: r.tz ?? null,
+    round: r.round ?? 1, bidListCount: (r.bidList ?? []).length, quotesReceived: counts.get(sid(r._id)) ?? 0, approvedBy: r.approvals?.bidList?.by ?? null, createdAt: r.createdAt })));
+}));
+
+staffRoutes.get("/rfqs/:id", ...staff, wrap(async (req: any, res: any) => {
+  const r = valid(req.params.id) ? await Rfq.findById(req.params.id).lean() : null;
+  if (!r) throw nf();
+  const [parts, sups] = await Promise.all([Part.find({ _id: { $in: r.parts.map((p: any) => p.partId) } }).lean(),
+    Supplier.find({ _id: { $in: r.bidList.map((b: any) => b.supplierId) } }).lean()]);
+  const part = new Map(parts.map((p) => [sid(p._id), p])), sup = new Map(sups.map((x) => [sid(x._id), x]));
+  const by = r.approvals?.bidList;
+  res.json({ id: sid(r._id), number: r.number, status: r.status, currency: r.currency, deadlineAt: r.deadlineAt ?? null, tz: r.tz ?? null, round: r.round ?? 1,
+    parts: r.parts.map((p: any) => ({ partId: sid(p.partId), number: part.get(sid(p.partId))?.number ?? null, name: part.get(sid(p.partId))?.name ?? null, qty: p.qty })),
+    bidList: r.bidList.map((b: any) => ({ supplierId: sid(b.supplierId), name: sup.get(sid(b.supplierId))?.name ?? null, state: sup.get(sid(b.supplierId))?.state ?? null,
+      invitedAt: b.invitedAt ?? null, reminderSentAt: b.reminderSentAt ?? null, closedAt: b.closedAt ?? null })),
+    approvals: { bidList: by?.by ? { by: by.by, at: by.at } : null },
+    canSend: req.user.role === "buyer" && r.status === "bid_approved",
+    canApprove: req.user.role === "manager" && r.status === "bid_pending" && sid(r.createdBy) !== req.user.sub });
+}));
+
+// Sealed bidding: the status is checked before any quote is read, so a 409 can never leak a bid.
+const COMPARE_OK = ["closed", "awarding", "awarded"];
+staffRoutes.get("/rfqs/:id/compare", ...staff, wrap(async (req: any, res: any) => {
+  const r = valid(req.params.id) ? await Rfq.findById(req.params.id).lean() : null;
+  if (!r) throw nf();
+  if (!COMPARE_OK.includes(r.status)) throw new AppError(409, "RFQ_NOT_CLOSED", "Quotes are sealed until the RFQ is closed");
+  const [parts, sups, quotes] = await Promise.all([Part.find({ _id: { $in: r.parts.map((p: any) => p.partId) } }).lean(),
+    Supplier.find({ _id: { $in: r.bidList.map((b: any) => b.supplierId) } }).lean(), Quote.find({ rfqId: r._id, currentVersion: { $gte: 1 } }).lean()]);
+  const vs = quotes.length ? await QuoteVersion.find({ $or: quotes.map((q) => ({ quoteId: q._id, version: q.currentVersion })) }).lean() : [];
+  const num = new Map(parts.map((p) => [sid(p._id), p.number])), name = new Map(sups.map((s) => [sid(s._id), s.name]));
+  const qty = new Map(r.parts.map((p: any) => [sid(p.partId), p.qty as number]));
+  const quote = new Map(quotes.map((q) => [sid(q.supplierId), q])), ver = new Map(vs.map((v) => [sid(v.quoteId), v]));
+  const suppliers = r.bidList.map((b: any) => {
+    const q = quote.get(sid(b.supplierId)), v = q && ver.get(sid(q._id));
+    if (!q || !v) return { supplierId: sid(b.supplierId), name: name.get(sid(b.supplierId)) ?? null, status: "none" as const, currentVersion: 0, lines: [], total: null }; // total null, not 0: nothing was quoted
+    const lines = v.lines.map((l: any) => ({ lineId: l.lineId, unitPrice: l.unitPrice, leadTimeDays: l.leadTimeDays ?? null }));
+    return { supplierId: sid(b.supplierId), name: name.get(sid(b.supplierId)) ?? null, status: q.status, currentVersion: q.currentVersion, lines,
+      total: lines.reduce((t: number, l: any) => t + l.unitPrice * (qty.get(l.lineId) ?? 0), 0) };
+  });
+  const lowestPerLine: Record<string, string[]> = {};
+  for (const p of r.parts) {
+    const id = sid(p.partId), priced = suppliers.flatMap((s: any) => { const l = s.lines.find((x: any) => x.lineId === id); return l ? [{ id: s.supplierId, price: l.unitPrice }] : []; });
+    const min = Math.min(...priced.map((x) => x.price));
+    lowestPerLine[id] = priced.filter((x) => x.price === min).map((x) => x.id);
+  }
+  res.json({ rfqId: sid(r._id), currency: r.currency, round: r.round ?? 1,
+    lines: r.parts.map((p: any) => ({ lineId: sid(p.partId), partNumber: num.get(sid(p.partId)) ?? null, qty: p.qty })), suppliers, lowestPerLine });
+}));

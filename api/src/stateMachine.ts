@@ -11,6 +11,12 @@ export const systemActor: Actor = { id: "system", role: "system" };
 const allowed: Record<SupplierState, SupplierState[]> = {
   candidate: ["approved", "blocked"], approved: ["active", "blocked"], active: ["blocked"], blocked: [/* previousState only */],
 };
+// approved>active belongs to the award approval (system). Unblocking is a manager move, whatever the target.
+const roleFor = (from: SupplierState, to: SupplierState) => (to === "active" && from !== "blocked" ? "system" : "manager");
+const legal = (from: SupplierState, to: SupplierState, previous?: string | null) => allowed[from].includes(to) || (from === "blocked" && to === previous);
+// Moves a manager may make now, from the same table transition() enforces. For the UI only; the server re-checks.
+export const movesFor = (from: SupplierState, previous?: string | null) =>
+  (Object.keys(allowed) as SupplierState[]).filter((to) => legal(from, to, previous) && roleFor(from, to) === "manager");
 const forbidden = (m: string) => new AppError(403, "FORBIDDEN", m);
 
 // The only writer of suppliers.state / previousState.
@@ -21,11 +27,10 @@ export async function transition(supplierId: string, to: SupplierState, actor: A
   const sup = await Supplier.findById(supplierId).session(session).lean();
   if (!sup) throw new AppError(404, "NOT_FOUND", "Supplier not found");
   const from = sup.state as SupplierState;
-  // approved>active belongs to the award approval (system). Unblocking is a manager move, whatever the target.
-  const need = to === "active" && from !== "blocked" ? "system" : "manager";
+  const need = roleFor(from, to);
   if (actor.role !== need) throw forbidden(`${from} -> ${to} requires role ${need}`);
 
-  if (!allowed[from].includes(to) && !(from === "blocked" && to === sup.previousState))
+  if (!legal(from, to, sup.previousState))
     throw new AppError(409, "ILLEGAL_TRANSITION", `${from} -> ${to} is not allowed`);
 
   const r = await Supplier.updateOne({ _id: supplierId, state: from },

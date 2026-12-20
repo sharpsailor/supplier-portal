@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireAuth, requireRole, sign, verify } from "./auth.js";
 import { AppError } from "./errors.js";
 import { Part, Supplier, User } from "./models.js";
+import { movesFor, type SupplierState } from "./stateMachine.js";
 import { staffRoutes } from "./routes.js";
 import { supplierRoutes } from "./supplierRoutes.js";
 
@@ -28,7 +29,8 @@ api.get("/me", requireAuth, (req, res) => res.json(req.user));
 
 // Staff only. Suppliers never list suppliers.
 api.get("/suppliers", requireAuth, requireRole("buyer", "manager"), async (_req, res) =>
-  res.json(await Supplier.find().sort({ name: 1 }).lean()));
+  res.json((await Supplier.find().sort({ name: 1 }).lean()).map((s) =>
+    ({ ...s, previousState: s.previousState ?? null, moves: movesFor(s.state as SupplierState, s.previousState) }))));
 
 api.get("/parts", requireAuth, requireRole("buyer", "manager"), async (_req, res) =>
   res.json(await Part.find().lean()));

@@ -70,7 +70,9 @@ Negotiation rounds: buyer opens a new round for chosen suppliers, which reopens 
 | Method and path | Roles | Notes |
 |---|---|---|
 | `POST /auth/login` | all | returns JWT (15 min) and refresh token |
-| `GET /suppliers`, `GET /suppliers/:id` | buyer, manager | |
+| `GET /suppliers`, `GET /suppliers/:id` | buyer, manager | `GET /suppliers` adds `state`, `previousState`, `moves` (legal manager moves, from `movesFor()` in `stateMachine.ts`, same table as `transition()`). `moves` is a UI hint; the server still returns 409 `ILLEGAL_TRANSITION` |
+| `GET /rfqs?status=` | buyer, manager | list, deadline ascending (nulls last), cap 200, `quotesReceived` from one aggregate |
+| `GET /rfqs/:id` | buyer, manager | parts, bid list, approvals, `canSend`, `canApprove` (UI hints only; POST routes enforce) |
 | `POST /suppliers/:id/transition` | manager | body `{ to }` |
 | `POST /rfqs` | buyer | |
 | `POST /rfqs/:id/bidlist` | buyer | rejects non-eligible suppliers |
@@ -82,7 +84,7 @@ Negotiation rounds: buyer opens a new round for chosen suppliers, which reopens 
 | `GET /me/invitations` | supplier | own invitations only |
 | `POST /rfqs/:id/quote/upload` | supplier | multipart, returns 202 and a status link |
 | `GET /me/quotes/:rfqId/versions` | supplier | own only |
-| `GET /rfqs/:id/compare` | buyer, manager | all quotes with flags |
+| `GET /rfqs/:id/compare` | buyer, manager | sealed: status is checked first, 409 `RFQ_NOT_CLOSED` unless closed, awarding or awarded (the 409 carries no bid data). Current versions only, every bid-list supplier listed (`none` has `total: null`), `lowestPerLine` is an array per line (ties). No flags yet |
 | `PATCH /extractions/:id/fields/:fid` | buyer | stores correction beside original |
 | `POST /rfqs/:id/award` | buyer | |
 | `POST /awards/:id/approve` | manager | |
