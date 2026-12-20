@@ -22,8 +22,8 @@ export function App() {
 
   return (
     <>
-      <header>
-        <h1>Supplier Portal</h1>
+      <header className="topbar"><div className="topbar-in">
+        <span className="brand">Supplier Portal</span>
         <nav aria-label="Main">
           {user.role === "supplier" && tab({ n: "invites" }, "My invitations")}
           {staff && tab({ n: "rfqs" }, "RFQs")}
@@ -31,8 +31,8 @@ export function App() {
           {user.role === "manager" && tab({ n: "suppliers" }, "Suppliers")}
           {user.role === "manager" && tab({ n: "audit" }, "Audit")}
         </nav>
-        <span>{user.name} ({user.role}) <button onClick={logout}>Sign out</button></span>
-      </header>
+        <span className="who">{user.name} <span className="role">{user.role}</span> <button className="btn-ghost" onClick={logout}>Sign out</button></span>
+      </div></header>
       <main>
         {/* Screens render from the logged-in role; the server still enforces every route. */}
         {user.role === "supplier" && screen.n === "invites" && <Invitations go={go} />}
@@ -51,23 +51,27 @@ function Login({ notice, onDone }: { notice: string; onDone: (role: string) => v
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setError("");
+    e.preventDefault(); setError(""); setBusy(true);
     try {
       const { token, user } = await api("/auth/login", { body: { email, password } });
       saveSession(token, user); onDone(user.role);
-    } catch (err) { setError(errText(err)); }
+    } catch (err) { setError(errText(err)); } finally { setBusy(false); }
   }
   return (
-    <main className="login">
-      <h1>Supplier Portal</h1>
-      {notice && <p role="status" className="notice">{notice}</p>}
-      <form onSubmit={submit}>
-        <p><label>Email <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label></p>
-        <p><label>Password <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label></p>
-        <button type="submit">Sign in</button>
-        <ErrorMsg e={error} />
-      </form>
+    <main className="login-wrap">
+      <div className="login-card">
+        <h1>Supplier Portal</h1>
+        <p className="sub">Sign in to manage RFQs and quotes.</p>
+        {notice && <p role="status" className="notice">{notice}</p>}
+        <form onSubmit={submit}>
+          <div className="field"><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+          <div className="field"><label htmlFor="password">Password</label><input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+          <button type="submit" disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button>
+          <ErrorMsg e={error} />
+        </form>
+      </div>
     </main>
   );
 }
