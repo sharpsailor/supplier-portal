@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+__pycache__/
+*.pyc
+.venv/
+# assessment brief is confidential: keep it out of the repo
+*Assessment*.pdf
+.pytest_cache/

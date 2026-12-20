@@ -1,0 +1,29 @@
+# Supplier Portal
+
+## Run
+```
+make up        # builds and starts mongo, api, docs, web (about 1 minute the first time)
+```
+Open http://localhost:8080. Other targets: `make down`, `make reset` (wipes data), `make seed`, `make test`, `make logs`.
+`make e2e` is not written yet.
+
+## Seeded users (password `demo1234`)
+| Email | Role | Supplier state |
+|---|---|---|
+| buyer@demo.test | buyer | |
+| manager@demo.test | manager | |
+| alpha@demo.test | supplier | candidate |
+| bravo@demo.test | supplier | approved |
+| charlie@demo.test | supplier | active |
+| delta@demo.test | supplier | blocked (was approved) |
+
+Seed also adds part `P-1001` with a 3D model: Cesium Milk Truck, (c) 2017 Cesium, CC BY 4.0, from the Khronos glTF-Sample-Assets repo. The seed is safe to run again.
+
+## Layout
+`api/` Express + TypeScript + Mongoose (only service that talks to MongoDB) · `docs-service/` FastAPI, no DB access · `web/` React + Vite, served by nginx · `docs/` design docs.
+
+## Status
+Done: compose stack, MongoDB replica set, login with roles, seed, health checks.
+Not yet: state machine, RFQ flow, isolation tests, scheduler, audit log, extraction, viewer, e2e script.
+
+CI note: `.github/workflows/ci.yml` uses `actions/checkout`; the self-hosted runner must mirror that action internally (no external access on-prem).
