@@ -1,3 +1,4 @@
+export DEMO_MODE ?= true
 .PHONY: up down seed test e2e logs reset
 up:     ; docker compose up -d --build --wait
 down:   ; docker compose down

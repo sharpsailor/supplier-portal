@@ -11,7 +11,7 @@
 | volumes | `mongo-data`, `files` | |
 
 Makefile: `make up`, `down`, `seed`, `test`, `e2e`, `logs`, `reset`.
-`.env.example` holds all settings (JWT secret, service token, ports). Start order uses `depends_on: condition: service_healthy`.
+`.env.example` holds all settings (JWT secret, service token, ports). No secret has a default: the API refuses to start unless `JWT_SECRET` and `SERVICE_TOKEN` are set (16+ chars; generate with `openssl rand -hex 32`) or `DEMO_MODE=true`. The Makefile sets `DEMO_MODE=true` for demo and e2e only; the image runs with `NODE_ENV=production`. Start order uses `depends_on: condition: service_healthy`.
 
 ## 2. Production on the client's servers
 
