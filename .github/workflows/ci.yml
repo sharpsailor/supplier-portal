@@ -1,0 +1,23 @@
+# On-premise friendly: self-hosted runner with Docker and the internal registry mirror. No external services.
+name: ci
+on: [push, pull_request]
+jobs:
+  ci:
+    runs-on: [self-hosted, linux, docker]
+    steps:
+      # actions/checkout is the only external action left: the self-hosted runner must mirror it internally.
+      - uses: actions/checkout@v4
+      - name: Types
+        run: cd api && npm ci && npx tsc --noEmit
+      - name: Unit and API tests (throwaway Mongo replica set) plus docs tests
+        run: make test
+      - name: Build images
+        run: docker compose build
+      - name: End to end
+        run: make e2e
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose logs --no-color > compose.log
+      - name: Tear down
+        if: always()
+        run: make reset

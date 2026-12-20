@@ -1,0 +1,53 @@
+services:
+  mongo:
+    image: mongo:7.0
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    volumes: ["mongo-data:/data/db"]
+    healthcheck:
+      # initiates the single-node replica set on first run (transactions need a replica set)
+      test: >
+        mongosh --quiet --eval "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok }" | grep -q 1
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 5s
+
+  api:
+    build: ./api
+    environment:
+      MONGO_URL: mongodb://mongo:27017/portal?replicaSet=rs0
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      SEED_PASSWORD: ${SEED_PASSWORD:-demo1234}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-dev-service-token}
+      FILES_DIR: /data/files
+      ENABLE_DEV_CLOCK: ${ENABLE_DEV_CLOCK:-}   # no default: demo/e2e only
+    volumes: ["files:/data/files"]
+    depends_on:
+      mongo: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  docs:
+    build: ./docs-service
+    environment:
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-dev-service-token}
+      API_URL: http://api:3000
+    volumes: ["files:/data/files:ro"]   # no Mongo access by design
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build: ./web
+    ports: ["${WEB_PORT:-8080}:80"]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  mongo-data:
+  files:
