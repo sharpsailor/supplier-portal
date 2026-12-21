@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "./api";
-import { Card, Empty, ErrorMsg, Loading, Ok, PageHead, RfqPill, SupPill, Table, dueCue, fmtDate, fmtMoney, nameOr, rfqWord, supWord, useAction, useLoad, type Go } from "./ui";
+import { Card, Empty, ErrorMsg, Loading, Ok, PageHead, RfqPill, SupPill, Table, dueCue, fmtDate, fmtMoney, nameOr, rfqWord, supWord, useAction, useLoad, useServerClock, type Go } from "./ui";
 
 const STATUSES = ["draft", "bid_pending", "bid_approved", "open", "closed", "awarding", "awarded", "cancelled"];
 
@@ -165,19 +165,21 @@ function Compare({ id }: { id: string }) {
 
 function Negotiate({ r, onDone }: { r: any; onDone: () => unknown }) {
   const [picked, setPicked] = useState<string[]>([]);
+  const clock = useServerClock();
   const [deadline, setDeadline] = useState("");
+  const dl = deadline || clock.def;
   const act = useAction(onDone);
   const toggle = (id: string) => setPicked((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p, id]);
-  const why = picked.length === 0 ? "Pick at least one supplier." : !deadline ? "Choose a new deadline." : "";
+  const why = picked.length === 0 ? "Pick at least one supplier." : !dl ? "Choose a new deadline." : !clock.isFuture(dl) ? clock.msg : "";
   return (
     <Card>
-      <form onSubmit={(e) => { e.preventDefault(); act.run(() => api(`/rfqs/${r.id}/negotiate`, { body: { supplierIds: picked, deadlineAt: new Date(deadline).toISOString() } }), "Negotiation round started. The selected suppliers were invited to requote."); }}>
+      <form onSubmit={(e) => { e.preventDefault(); act.run(() => api(`/rfqs/${r.id}/negotiate`, { body: { supplierIds: picked, deadlineAt: new Date(dl).toISOString() } }), "Negotiation round started. The selected suppliers were invited to requote."); }}>
         <h3>Negotiate another round</h3>
         <p className="hint">Invite some or all suppliers to requote before a new deadline.</p>
         <fieldset><legend>Suppliers to invite</legend>
           {r.bidList.map((b: any) => <label key={b.supplierId} className="check"><input type="checkbox" checked={picked.includes(b.supplierId)} onChange={() => toggle(b.supplierId)} /> {b.name}</label>)}
         </fieldset>
-        <div className="form-grid"><div className="field"><label htmlFor="nd">New deadline</label><input id="nd" type="datetime-local" required value={deadline} onChange={(e) => setDeadline(e.target.value)} /></div></div>
+        <div className="form-grid"><div className="field"><label htmlFor="nd">New deadline</label><input id="nd" type="datetime-local" required min={clock.min} value={dl} onChange={(e) => setDeadline(e.target.value)} aria-describedby="nd-hint" /><small id="nd-hint" className="hint">{clock.msg}</small></div></div>
         <div className="actions">
           <button type="submit" disabled={act.busy || !!why}>{act.busy ? "Starting..." : "Start negotiation round"}</button>
           {why && <small>{why}</small>}

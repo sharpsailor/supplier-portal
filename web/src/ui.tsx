@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError } from "./api";
+import { ApiError, api } from "./api";
 
 export type Screen = { n: "login" } | { n: "invites" } | { n: "invite"; id: string } | { n: "rfqs" } | { n: "rfq"; id: string }
   | { n: "approvals" } | { n: "suppliers" } | { n: "audit" };
@@ -19,8 +19,20 @@ export const quoteWord = (s: string) => QUOTE_WORDS[s] ?? s;
 export const supWord = (s: string | null) => (s ? SUP_WORDS[s] ?? s : "Unknown");
 
 // Server errors are shown as returned: code plus message.
-export const errText = (e: unknown) => e instanceof ApiError ? `${e.status} ${e.code}${e.message ? ": " + e.message : ""}` : "Network error";
-export const ErrorMsg = ({ e }: { e: string }) => (e ? <p role="alert" className="banner error"><strong>Something went wrong.</strong> {e}</p> : null);
+// Server clock offset (ms), set by useServerClock; used for deadline inputs and the DEADLINE_NOT_FUTURE message.
+let clockOffset = 0;
+const pad = (n: number) => String(n).padStart(2, "0");
+const localInput = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+export const deadlineMsg = () => `Server time: ${fmtDate(new Date(Date.now() + clockOffset).toISOString())}; deadline must be after this.`;
+// Fetch GET /api/time on mount. min = server now, def = server now + 7 days (both datetime-local strings).
+export function useServerClock() {
+  const [, tick] = useState(0);
+  useEffect(() => { api<{ now: string }>("/time").then((r) => { clockOffset = Date.parse(r.now) - Date.now(); tick((n) => n + 1); }, () => {}); }, []);
+  const now = Date.now() + clockOffset;
+  return { min: localInput(now), def: localInput(now + 7 * 864e5), msg: deadlineMsg(), isFuture: (v: string) => new Date(v).getTime() > Date.now() + clockOffset };
+}
+export const errText = (e: unknown) => e instanceof ApiError && e.code === "DEADLINE_NOT_FUTURE" ? deadlineMsg() : e instanceof ApiError ? `${e.status} ${e.code}${e.message ? ": " + e.message : ""}` : "Network error";
+export const ErrorMsg = ({ e }: { e: string }) => (e ? <p role="alert" className="banner error">{e.startsWith("Server time") ? e : <><strong>Something went wrong.</strong> {e}</>}</p> : null);
 export const Ok = ({ text }: { text: string }) => (text ? <p role="status" className="banner ok">{text}</p> : null);
 export const Loading = ({ what = "Loading" }: { what?: string }) => <p role="status" className="loading"><span className="spin" aria-hidden="true" />{what}...</p>;
 export const Empty = ({ title, hint }: { title: string; hint?: string }) => <div className="empty"><strong>{title}</strong>{hint && <span>{hint}</span>}</div>;

@@ -7,6 +7,7 @@ import { AuditLog, Part, Quote, QuoteVersion, RFQ_STATUSES, Rfq, STATES, Supplie
 import { valid } from "./repo.js";
 import { addSupplier, approveBidList, cancelApproval, createRfq, negotiate, requestApproval, sendRfq } from "./rfqs.js";
 import { advanceClock } from "./clockAdmin.js";
+import { now } from "./clock.js";
 import { config } from "./config.js";
 import { transition } from "./stateMachine.js";
 
@@ -56,6 +57,9 @@ staffRoutes.post("/rfqs/:id/negotiate", ...buyer, wrap(async (req: any, res: any
   await negotiate(req.params.id, actor(req), b.data);
   res.json({ ok: true });
 }));
+
+// Server (simulated) time, so the UI picks deadlines against the clock the API judges them by.
+staffRoutes.get("/time", requireAuth, requireRole("buyer", "manager"), (_req: any, res: any) => res.json({ now: now().toISOString() }));
 
 // Simulated clock. Needs ENABLE_DEV_CLOCK=true and never in production.
 staffRoutes.post("/dev/clock/advance", ...manager, wrap(async (req: any, res: any) => {
