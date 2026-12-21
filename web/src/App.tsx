@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, clearSession, getToken, getUser, saveSession, setOnUnauthorized } from "./api";
 import { ErrorMsg, errText, type Go, type Screen } from "./ui";
 import { Invitations, InvitationDetail } from "./supplier";
-import { RfqList, RfqDetail } from "./staff";
+import { RfqList, RfqDetail, RfqNew } from "./staff";
 import { Approvals, Suppliers, Audit } from "./manager";
 import "./styles.css";
 
@@ -18,7 +18,7 @@ export function App() {
   if (screen.n === "login" || !user) return <Login notice={notice} onDone={(role) => { setNotice(""); setScreen(homeFor(role)); }} />;
   const staff = user.role !== "supplier";
   const logout = () => { clearSession(); setNotice(""); setScreen({ n: "login" }); };
-  const tab = (s: Screen, label: string) => <button key={label} onClick={() => go(s)} aria-current={screen.n === s.n ? "page" : undefined}>{label}</button>;
+  const tab = (s: Screen, label: string) => <button key={label} onClick={() => go(s)} aria-current={screen.n === s.n || (s.n === "rfqs" && screen.n === "rfqNew") ? "page" : undefined}>{label}</button>;
 
   return (
     <>
@@ -38,6 +38,7 @@ export function App() {
         {user.role === "supplier" && screen.n === "invites" && <Invitations go={go} />}
         {user.role === "supplier" && screen.n === "invite" && <InvitationDetail id={screen.id} go={go} />}
         {staff && screen.n === "rfqs" && <RfqList go={go} />}
+        {user.role === "buyer" && screen.n === "rfqNew" && <RfqNew go={go} />}
         {staff && screen.n === "rfq" && <RfqDetail id={screen.id} go={go} />}
         {user.role === "manager" && screen.n === "approvals" && <Approvals go={go} />}
         {user.role === "manager" && screen.n === "suppliers" && <Suppliers />}

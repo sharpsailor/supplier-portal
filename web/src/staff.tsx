@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "./api";
+import { api, getUser } from "./api";
 import { Card, Empty, ErrorMsg, Loading, Ok, PageHead, RfqPill, SupPill, Table, dueCue, fmtDate, fmtMoney, nameOr, rfqWord, supWord, useAction, useLoad, useServerClock, type Go } from "./ui";
 
 const STATUSES = ["draft", "bid_pending", "bid_approved", "open", "closed", "awarding", "awarded", "cancelled"];
@@ -13,9 +13,10 @@ export function RfqList({ go }: { go: Go }) {
       <div className="field filter"><label htmlFor="status">Status</label>
         <select id="status" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All</option>{STATUSES.map((s) => <option key={s} value={s}>{rfqWord(s)}</option>)}</select></div>
+      {getUser()?.role === "buyer" && <p><button onClick={() => go({ n: "rfqNew" })}>Create RFQ</button></p>}
       <ErrorMsg e={error} />
       {!data && !error && <Loading what="Loading RFQs" />}
-      {data && data.length === 0 && <Empty title={status ? "No RFQs with this status" : "No RFQs yet"} hint={status ? "Try another status filter." : "RFQs will be listed here once they are created."} />}
+      {data && data.length === 0 && <Empty title={status ? "No RFQs with this status" : "No RFQs yet"} hint={status ? "Try another status filter." : "Use Create RFQ to start one."} />}
       {data && data.length > 0 && (
         <Card>
           <Table caption="RFQs, soonest deadline first">
@@ -63,6 +64,8 @@ export function RfqDetail({ id, go }: { id: string; go: Go }) {
             <div><dt>Bid list approved by</dt><dd>{bl ? `${nameOr(r.approvedByName, bl.by)} on ${fmtDate(bl.at)}` : "Not yet"}</dd></div>
           </dl>
         </Card>
+
+        <p className="notice" role="status"><strong>Next step:</strong> {nextStep(r, getUser()?.role)}</p>
 
         <Card title="Actions">
           <div className="actions">
@@ -187,5 +190,55 @@ function Negotiate({ r, onDone }: { r: any; onDone: () => unknown }) {
         <ErrorMsg e={act.error} /><Ok text={act.ok} />
       </form>
     </Card>
+  );
+}
+
+// Plain next-step text. Uses the server flags (canSend, canApprove); no rules are decided here.
+function nextStep(r: any, role?: string) {
+  const buyer = role === "buyer";
+  switch (r.status) {
+    case "draft": return buyer ? "Add suppliers to the bid list, then request approval." : "The buyer is still building the bid list.";
+    case "bid_pending": return r.canApprove ? "Review the bid list and approve it on the Approvals screen." : buyer ? "Waiting for a manager to approve the bid list." : "Waiting for a manager other than the RFQ creator to approve the bid list.";
+    case "bid_approved": return r.canSend ? "Ready to send. Use Send RFQ." : "Approved. The buyer can now send the RFQ.";
+    case "open": return "Suppliers are quoting until the deadline. Quotes stay sealed until then.";
+    case "closed": return buyer ? "Compare quotes below or negotiate another round." : "Closed. The buyer can compare quotes or negotiate another round.";
+    case "awarding": case "awarded": return "Quotes are final. Review the comparison below.";
+    default: return "No further action.";
+  }
+}
+
+export function RfqNew({ go }: { go: Go }) {
+  const parts = useLoad(() => api<any[]>("/parts"), []);
+  const clock = useServerClock();
+  const [partId, setPartId] = useState(""), [qty, setQty] = useState("1"), [currency, setCurrency] = useState("EUR"), [deadline, setDeadline] = useState("");
+  const dl = deadline || clock.def, pid = partId || parts.data?.[0]?._id || "";
+  const n = Number(qty);
+  const why = !pid ? "Choose a part." : !Number.isInteger(n) || n < 1 ? "Quantity must be a whole number of 1 or more." : !dl ? "Choose a deadline." : !clock.isFuture(dl) ? clock.msg : "";
+  const act = useAction(() => {});
+  const submit = (e: React.FormEvent) => { e.preventDefault(); act.run(async () => {
+    const r = await api<any>("/rfqs", { body: { parts: [{ partId: pid, qty: n }], currency, deadlineAt: new Date(dl).toISOString(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+    go({ n: "rfq", id: String(r._id) });
+  }); };
+  return (
+    <section>
+      <PageHead title="Create RFQ" sub="Pick the part, quantity and deadline. You add suppliers on the next screen."
+        back={<p><button className="link" onClick={() => go({ n: "rfqs" })}>Back to RFQs</button></p>} />
+      <ErrorMsg e={parts.error} />
+      {!parts.data && !parts.error && <Loading what="Loading parts" />}
+      {parts.data && parts.data.length === 0 && <Empty title="No parts exist yet" hint="Parts must be added before an RFQ can be created." />}
+      {parts.data && parts.data.length > 0 && <Card><form onSubmit={submit}>
+        <div className="form-grid">
+          <div className="field"><label htmlFor="cp">Part</label><select id="cp" value={pid} onChange={(e) => setPartId(e.target.value)}>
+            {parts.data.map((p) => <option key={p._id} value={p._id}>{p.number} - {p.name}</option>)}</select></div>
+          <div className="field"><label htmlFor="cq">Quantity</label><input id="cq" type="number" min={1} step={1} required value={qty} onChange={(e) => setQty(e.target.value)} /></div>
+          <div className="field"><label htmlFor="cc">Currency</label><select id="cc" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            {["EUR", "USD", "GBP"].map((c) => <option key={c}>{c}</option>)}</select></div>
+          <div className="field"><label htmlFor="cd">Deadline</label><input id="cd" type="datetime-local" required min={clock.min} value={dl} onChange={(e) => setDeadline(e.target.value)} aria-describedby="cd-hint" />
+            <small id="cd-hint">{clock.msg}</small></div>
+        </div>
+        <div className="actions"><button type="submit" disabled={act.busy || !!why}>{act.busy ? "Creating..." : "Create RFQ"}</button>{why && <small>{why}</small>}</div>
+        <ErrorMsg e={act.error} />
+      </form></Card>}
+    </section>
   );
 }

@@ -37,8 +37,22 @@ CI note: `.github/workflows/ci.yml` uses `actions/checkout`; the self-hosted run
 
 `GET /rfqs` returns at most 200 RFQs, oldest deadline first.
 
+## Walkthrough (demo mode, password `demo1234`)
+
+1. Sign in as manager@demo.test. Suppliers screen: move candidate suppliers to approved (bravo and charlie already are).
+2. Sign out, sign in as buyer@demo.test. RFQs, then Create RFQ: pick the part, quantity, currency and a deadline (the form uses server time).
+3. On the new RFQ, add suppliers under Build the bid list, then Request bid list approval.
+4. Sign in as manager@demo.test. Approvals: approve the bid list (the RFQ creator cannot approve their own).
+5. Back as buyer, open the RFQ and use Send RFQ, then Confirm send.
+6. Sign in as bravo@demo.test or charlie@demo.test. My invitations: open the RFQ and submit a quote.
+7. At the deadline the scheduler closes the RFQ and sealed quotes become visible (with `ENABLE_DEV_CLOCK=true` a manager can advance the clock).
+8. As buyer, open the closed RFQ: the comparison grid tags the lowest price per line.
+9. Optional: Negotiate another round with chosen suppliers and a new deadline.
+10. As manager, open Audit to see every step recorded.
+
+Each RFQ page shows a "Next step" line for what to do now.
+
 ## Known limits
-- Supplier screens show the last 6 characters of a part id, not its number.
 - The manager approval queue makes one detail call per pending RFQ.
 - Compare totals sum only the lines a supplier quoted, so a partial quote can look cheaper.
 - No automated UI tests; the UI has had a limited manual pass only.

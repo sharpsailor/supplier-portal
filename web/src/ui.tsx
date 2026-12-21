@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "./api";
 
-export type Screen = { n: "login" } | { n: "invites" } | { n: "invite"; id: string } | { n: "rfqs" } | { n: "rfq"; id: string }
+export type Screen = { n: "login" } | { n: "invites" } | { n: "invite"; id: string } | { n: "rfqs" } | { n: "rfq"; id: string } | { n: "rfqNew" }
   | { n: "approvals" } | { n: "suppliers" } | { n: "audit" };
 export type Go = (s: Screen) => void;
 
