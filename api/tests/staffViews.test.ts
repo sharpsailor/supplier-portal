@@ -184,4 +184,14 @@ describe("names for ids", () => {
     expect(at(9003).actorName).toBeNull();
     expect(JSON.stringify(body)).not.toMatch(/act@x\.test|passwordHash/);
   });
+  it("audit entityLabel: rfq, supplier, quote, clock, unknown; supplier role 403", async () => {
+    const s = await mkSupplier("active"), r = await mkRfq(), q = await Quote.create({ rfqId: r._id, supplierId: s._id, currentVersion: 3 });
+    const mk = (seq: number, type: string, id: string) => AuditLog.create({ seq, at: new Date(), actor: { id: "x" }, action: "t", entity: { type, id }, prevHash: "p", hash: `h${seq}` });
+    await mk(9101, "rfq", String(r._id)); await mk(9102, "supplier", String(s._id)); await mk(9103, "quote", String(q._id));
+    await mk(9104, "settings", "clock.offset"); await mk(9105, "rfq", String(new Types.ObjectId())); await mk(9106, "x", "1");
+    const body = (await get("/audit", manager)).body, at = (seq: number) => body.find((e: any) => e.seq === seq).entityLabel;
+    expect(at(9101)).toBe(r.number); expect(at(9102)).toBe(s.name); expect(at(9103)).toBe(`${s.name}, v3`);
+    expect(at(9104)).toBe("Simulated clock"); expect(at(9105)).toBeNull(); expect(at(9106)).toBeNull();
+    expect((await get("/audit", auth("supplier", String(s._id)))).status).toBe(403);
+  });
 });

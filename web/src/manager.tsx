@@ -57,6 +57,19 @@ export function Suppliers() {
   );
 }
 
+const ACTIONS: Record<string, string> = {
+  "rfq.create": "Created RFQ", "rfq.bidlist.add": "Added a supplier to the bid list", "rfq.bidlist.submit": "Requested bid list approval",
+  "rfq.bidlist.approve": "Approved the bid list", "rfq.bidlist.cancel": "Cancelled the bid list approval", "rfq.send": "Sent the RFQ to suppliers",
+  "rfq.reminder": "Sent deadline reminders", "rfq.close": "Closed the RFQ at its deadline", "rfq.negotiate": "Started a negotiation round",
+  "quote.submit": "Submitted a quote", "supplier.state.change": "Changed supplier state", "clock.advance": "Advanced the demo clock",
+};
+const actionText = (a: any) => {
+  const t = ACTIONS[a.action] ?? a.action;
+  return a.action === "supplier.state.change" && a.before?.state && a.after?.state ? `${t} from ${supWord(a.before.state)} to ${supWord(a.after.state)}` : t;
+};
+const whatText = (a: any) => a.entityLabel ?? (a.entity ? `${a.entity.type[0].toUpperCase()}${a.entity.type.slice(1)} ${String(a.entity.id ?? "").slice(-6)}` : "");
+const simulated = (a: any) => a.action === "clock.advance" || a.actor?.id === "scheduler";
+
 export function Audit() {
   const q = useLoad(() => api<any[]>("/audit"), []);
   return (
@@ -70,9 +83,10 @@ export function Audit() {
           <Table caption="Audit log">
             <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">What</th></tr></thead>
             <tbody>{q.data.map((a) => (
-              <tr key={a._id ?? a.seq}><td>{fmtDate(a.at ?? a.createdAt)}</td>
-                <td>{nameOr(a.actorName, a.actor?.id)}{a.actor?.role && <small> ({a.actor.role})</small>}</td>
-                <td>{a.action}</td><td>{a.entity?.type} <small>{a.entity?.id ? nameOr(null, a.entity.id) : ""}</small></td></tr>))}</tbody>
+              <tr key={a._id ?? a.seq}><td>{fmtDate(a.at ?? a.createdAt)}{simulated(a) && <small> (simulated time)</small>}</td>
+                <td>{a.actor?.id === "scheduler" ? "Scheduler" : a.actorName ? <>{a.actorName}{a.actor?.role && <small> ({a.actor.role})</small>}</> : `Unknown user (${a.actor?.role ?? "no role"})`}</td>
+                <td>{actionText(a)}</td>
+                <td>{whatText(a)}<details><summary><small>Details</small></summary><small>Action: {a.action}<br />Entity: {a.entity?.type} {a.entity?.id}</small></details></td></tr>))}</tbody>
           </Table>
         </Card>)}
     </section>

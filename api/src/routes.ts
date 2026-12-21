@@ -74,8 +74,16 @@ const userNames = async (ids: unknown[]) => new Map((await User.find({ _id: { $i
 
 staffRoutes.get("/audit", ...manager, wrap(async (_req: any, res: any) => {
   const es = await AuditLog.find().sort({ seq: -1 }).limit(100).lean(), names = await userNames(es.map((e: any) => e.actor?.id));
-  res.json(es.map((e: any) => ({ ...e, actorName: e.actor?.id === "scheduler" && e.actor?.type === "system" ? "Scheduler" : names.get(String(e.actor?.id)) ?? null })));
+  // Labels are response-only. Batched: one query per entity type, plus suppliers for quotes.
+  const ids = (t: string) => [...new Set(es.filter((e: any) => e.entity?.type === t && valid(e.entity.id)).map((e: any) => String(e.entity.id)))];
+  const [rfqs, quotes] = await Promise.all([Rfq.find({ _id: { $in: ids("rfq") } }, { number: 1 }).lean(), Quote.find({ _id: { $in: ids("quote") } }, { supplierId: 1, currentVersion: 1 }).lean()]);
+  const sups = new Map((await Supplier.find({ _id: { $in: [...ids("supplier"), ...quotes.map((q) => String(q.supplierId))] } }, { name: 1 }).lean()).map((x) => [String(x._id), x.name]));
+  const label = new Map<string, string>([...rfqs.map((r) => [`rfq:${r._id}`, r.number] as [string, string]), ...[...sups].map(([k, v]) => [`supplier:${k}`, v] as [string, string]),
+    ...quotes.map((q) => [`quote:${q._id}`, `${sups.get(String(q.supplierId)) ?? "Unknown supplier"}, v${q.currentVersion}`] as [string, string])]);
+  res.json(es.map((e: any) => ({ ...e, actorName: e.actor?.id === "scheduler" && e.actor?.type === "system" ? "Scheduler" : names.get(String(e.actor?.id)) ?? null,
+    entityLabel: e.entity?.type === "settings" && e.entity.id === "clock.offset" ? "Simulated clock" : label.get(`${e.entity?.type}:${e.entity?.id}`) ?? null })));
 }));
+
 
 // ---- Staff read views for the dashboard. Explicit DTO fields only; the POST routes stay the real enforcement. ----
 const staff = [requireAuth, requireRole("buyer", "manager")];
